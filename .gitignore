@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Bun / npm lockfiles
+bun.lockb
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Build output
+build/
+dist/
+out/
+.tmp/
+.cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & diagnostics
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# OS & editor cruft
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
