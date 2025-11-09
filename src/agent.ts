@@ -2,10 +2,20 @@ import { z } from "zod";
 import { createAgentApp, AgentKitConfig } from "@lucid-agents/agent-kit";
 
 import { getPortfolioSnapshot } from "./services/portfolio";
+import { getTokenPrice } from "./services/pricing";
 
 const disablePayments =
   process.env.DISABLE_PAYMENTS === "true" ||
   process.env.NODE_ENV === "development";
+
+type PaymentConfig = NonNullable<AgentKitConfig["payments"]>;
+type PaymentNetwork = PaymentConfig extends { network?: infer N }
+  ? N
+  : never;
+
+const paymentNetwork: PaymentNetwork = (
+  (process.env.NETWORK as PaymentNetwork) ?? "base"
+) as PaymentNetwork;
 
 const configOverrides: AgentKitConfig = disablePayments
   ? {}
@@ -17,7 +27,7 @@ const configOverrides: AgentKitConfig = disablePayments
         payTo:
           (process.env.PAY_TO as `0x${string}`) ??
           "0xb308ed39d67D0d4BAe5BC2FAEF60c66BBb6AE429",
-        network: (process.env.NETWORK as string) ?? "base",
+        network: paymentNetwork,
         defaultPrice: process.env.DEFAULT_PRICE ?? "0.1",
       },
     };
@@ -55,12 +65,17 @@ const tokenSchema = z.object({
   decimals: z.number(),
   balance: z.string(),
   balanceFormatted: z.string(),
+  tokenUrl: z.string().optional(),
+  source: z.enum(["onchain", "scraper"]),
+  priceUsd: z.number().nullable().optional(),
+  valueUsd: z.number().nullable().optional(),
 });
 
 const outputSchema = z.object({
   address: z.string(),
   tokens: z.array(tokenSchema),
   totalTokens: z.number(),
+  totalValueUsd: z.number().nullable(),
   generatedAt: z.string(),
 });
 
@@ -76,6 +91,41 @@ addEntrypoint({
 
     return {
       output: snapshot,
+    };
+  },
+});
+
+const priceInputSchema = z.object({
+  token: z
+    .string()
+    .min(1)
+    .describe("Token address (0x) ou symbole Ekubo."),
+  quote: z
+    .string()
+    .optional()
+    .describe("Symbole quote (par défaut USDC)."),
+});
+
+const priceOutputSchema = z.object({
+  token: z.string(),
+  quote: z.string(),
+  priceUsd: z.number().nullable(),
+});
+
+addEntrypoint({
+  key: "get_token_price",
+  description: "Retourne le prix Ekubo (VWAP) pour un token donné.",
+  input: priceInputSchema,
+  output: priceOutputSchema,
+  async handler(ctx) {
+    const quote = ctx.input.quote ?? "USDC";
+    const price = await getTokenPrice(ctx.input.token, quote);
+    return {
+      output: {
+        token: ctx.input.token,
+        quote,
+        priceUsd: price,
+      },
     };
   },
 });

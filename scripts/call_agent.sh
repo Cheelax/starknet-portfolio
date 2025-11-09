@@ -30,9 +30,13 @@ fi
 format_json() {
   if command -v jq >/dev/null 2>&1; then
     jq '.'
-  else
-    cat
+    return
   fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -m json.tool
+    return
+  fi
+  cat
 }
 
 # 1. Manifest sanity check

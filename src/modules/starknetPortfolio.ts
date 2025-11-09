@@ -22,12 +22,8 @@ export type FetchAddressHoldingsOptions = {
   discoveryStrategy?: "tokenList" | "scraper";
 };
 
-type CallResult = {
-  result: string[];
-};
-
 type ProviderLike = {
-  callContract: (call: Call) => Promise<CallResult>;
+  callContract: (call: Call) => Promise<string[]>;
 };
 
 export const DEFAULT_TOKEN_LIST: TokenMetadata[] = [
@@ -47,14 +43,22 @@ export const DEFAULT_TOKEN_LIST: TokenMetadata[] = [
 ];
 
 let providerSingleton: RpcProvider | undefined;
+let providerLikeSingleton: ProviderLike | undefined;
 const tokenMetadataCache = new Map<string, TokenMetadata>();
 
-function getProvider(): RpcProvider {
+function getProvider(): ProviderLike {
   if (!providerSingleton) {
     providerSingleton = new RpcProvider({ nodeUrl: DEFAULT_RPC_URL });
   }
+  if (!providerLikeSingleton) {
+    providerLikeSingleton = {
+      callContract(call) {
+        return providerSingleton!.callContract(call);
+      },
+    };
+  }
 
-  return providerSingleton;
+  return providerLikeSingleton;
 }
 
 function normalizeAddress(address: string): string {
@@ -71,13 +75,13 @@ async function readTokenBalance(
   owner: string
 ): Promise<bigint> {
   try {
-    const response = await provider.callContract({
+    const result = await provider.callContract({
       contractAddress: token.address,
       entrypoint: "balanceOf",
       calldata: [owner],
     });
 
-    const [low = "0x0", high = "0x0"] = response.result ?? [];
+    const [low = "0x0", high = "0x0"] = result ?? [];
     const asBN = uint256.uint256ToBN({ low, high });
     return BigInt(asBN.toString());
   } catch (error) {
@@ -91,12 +95,12 @@ async function fetchTokenDecimals(
   tokenAddress: string
 ): Promise<number | undefined> {
   try {
-    const response = await provider.callContract({
+    const result = await provider.callContract({
       contractAddress: tokenAddress,
       entrypoint: "decimals",
       calldata: [],
     });
-    const [rawDecimals] = response.result ?? [];
+    const [rawDecimals] = result ?? [];
     if (!rawDecimals) {
       return undefined;
     }

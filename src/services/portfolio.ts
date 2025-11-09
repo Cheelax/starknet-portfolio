@@ -1,5 +1,6 @@
 import { fetchAddressHoldings, TokenHolding } from "../modules/starknetPortfolio";
 import { scrapeStarkscanPortfolio } from "../scrapers/starkscanPortfolio";
+import { enrichTokenPrices } from "./pricing";
 
 export type PortfolioTokenView = {
   address: string;
@@ -10,12 +11,15 @@ export type PortfolioTokenView = {
   balanceFormatted: string; // human readable string
   tokenUrl?: string;
   source: "onchain" | "scraper";
+  priceUsd?: number | null;
+  valueUsd?: number | null;
 };
 
 export type PortfolioSnapshot = {
   address: string;
   tokens: PortfolioTokenView[];
   totalTokens: number;
+  totalValueUsd: number | null;
   generatedAt: string;
 };
 
@@ -54,6 +58,7 @@ export async function getPortfolioSnapshot(
 
   if (preferScraperOnly) {
     const tokens = await getTokensFromScraper(address, includeZeros);
+    await enrichTokenPrices(tokens);
     return snapshotFromTokens(address, tokens);
   }
 
@@ -69,10 +74,12 @@ export async function getPortfolioSnapshot(
       error
     );
     const tokens = await getTokensFromScraper(address, includeZeros);
+    await enrichTokenPrices(tokens);
     return snapshotFromTokens(address, tokens);
   }
 
   const tokens = holdings.map((holding) => normalizeHolding(holding));
+  await enrichTokenPrices(tokens);
   debugLog("Fetched", tokens.length, "tokens");
 
   return snapshotFromTokens(address, tokens);
@@ -126,8 +133,20 @@ function snapshotFromTokens(
     address,
     tokens,
     totalTokens: tokens.length,
+    totalValueUsd: computeTotalValue(tokens),
     generatedAt: new Date().toISOString(),
   };
+}
+
+function computeTotalValue(tokens: PortfolioTokenView[]): number | null {
+  const values = tokens
+    .map((token) => token.valueUsd)
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  if (!values.length) {
+    return null;
+  }
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return Number.isFinite(total) ? total : null;
 }
 
 function normalizeHolding(holding: TokenHolding): PortfolioTokenView {

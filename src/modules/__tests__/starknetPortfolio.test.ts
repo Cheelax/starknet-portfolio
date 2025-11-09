@@ -13,7 +13,7 @@ class MockProvider implements ProviderLike {
   async callContract(call: Call) {
     const balance = this.balances[call.contractAddress] ?? 0n;
     const { low, high } = uint256.bnToUint256(balance);
-    return { result: [low, high] };
+    return [low as string, high as string];
   }
 }
 
